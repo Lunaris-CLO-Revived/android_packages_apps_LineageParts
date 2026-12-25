@@ -26,9 +26,11 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.view.Choreographer;
+import android.view.DisplayCutout;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 
 import java.util.Random;
 import java.util.concurrent.ExecutorService;
@@ -207,6 +209,8 @@ final class SpaceShooterView extends View implements Choreographer.FrameCallback
     private Bitmap mBitmap;
     private int mViewW;
     private int mViewH;
+    private int mCutoutTopPx;
+    private int mHudTop = 4;
 
     private boolean mRunning;
     private long mLastFrameNs;
@@ -412,6 +416,7 @@ final class SpaceShooterView extends View implements Choreographer.FrameCallback
                 mTargetX = mPx;
                 mTargetY = mPy;
             }
+            updateHudTop();
         }
     }
 
@@ -868,6 +873,23 @@ final class SpaceShooterView extends View implements Choreographer.FrameCallback
     }
 
     @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        DisplayCutout cutout = insets.getDisplayCutout();
+        mCutoutTopPx = cutout != null ? cutout.getSafeInsetTop() : 0;
+        updateHudTop();
+        return super.onApplyWindowInsets(insets);
+    }
+
+    private void updateHudTop() {
+        if (mViewH <= 0) {
+            mHudTop = 4;
+            return;
+        }
+        int safeGridY = (int) Math.ceil((double) mCutoutTopPx * mGridH / mViewH);
+        mHudTop = Math.max(4, safeGridY + 2);
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (mViewW == 0 || mViewH == 0) return true;
         float gx = event.getX() * GRID_W / mViewW;
@@ -876,7 +898,7 @@ final class SpaceShooterView extends View implements Choreographer.FrameCallback
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 // Top-right mute button hit target.
-                if (gx >= GRID_W - 14f && gy <= 14f) {
+                if (gx >= GRID_W - 14f && gy >= mHudTop - 6f && gy <= mHudTop + 10f) {
                     mMuted = !mMuted;
                     mPrefs.edit().putBoolean(KEY_MUTED, mMuted).apply();
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -1040,20 +1062,21 @@ final class SpaceShooterView extends View implements Choreographer.FrameCallback
             drawTextCentered(mPopText[i], Math.round(mPopX[i]), Math.round(mPopY[i]), mPopCol[i]);
         }
 
-        // Top HUD.
+        // Top HUD (shifted below camera cutout).
+        int hudY = mHudTop;
         if (mState != STATE_TITLE) {
-            drawText(String.valueOf(mScore), 3, 4, COL_WHITE);
-            drawTextCentered("W" + mWave, GRID_W / 2, 4, COL_DIM);
+            drawText(String.valueOf(mScore), 3, hudY, COL_WHITE);
+            drawTextCentered("W" + mWave, GRID_W / 2, hudY, COL_DIM);
             for (int l = 0; l < mLives; l++) {
-                fillRect(3 + l * 4, 11, 2, 2, COL_PLAYER_ACCENT);
+                fillRect(3 + l * 4, hudY + 7, 2, 2, COL_PLAYER_ACCENT);
             }
             if (mWeaponTimer > 0f) {
                 int bw = Math.round(14f * (mWeaponTimer / 10f));
-                fillRect(3, 15, 14, 1, 0xFF2B2D3E);
-                fillRect(3, 15, bw, 1, COL_WEAPON);
+                fillRect(3, hudY + 11, 14, 1, 0xFF2B2D3E);
+                fillRect(3, hudY + 11, bw, 1, COL_WEAPON);
             }
         }
-        drawMuteIcon(GRID_W - 8, 4);
+        drawMuteIcon(GRID_W - 8, hudY);
 
         // Wave / boss banner.
         if (mState == STATE_PLAYING && mWaveBannerTimer > 0f) {
